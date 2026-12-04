@@ -2,7 +2,8 @@
 import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
-import { authAPI } from "../api";
+import { assignmentAPI, authAPI } from "../api";
+import { readPlatformCredentials, writePlatformCredentials, type AssignmentPlatform, type PlatformCredentials } from '../platformCredentials';
 
 const router = useRouter();
 const user = ref<any>(null);
@@ -14,6 +15,44 @@ const saving = ref(false);
 const saveError = ref("");
 const saveOk = ref(false);
 const form = ref({ college: "", major: "", grade: "" });
+const platforms = [{ id: 'chaoxing' as const, label: '学习通' }, { id: 'smartestu' as const, label: '数你最灵' }];
+const savedAccounts = ref<PlatformCredentials>({});
+const accountForms = ref<Record<AssignmentPlatform, { username: string; password: string }>>({ chaoxing: { username: '', password: '' }, smartestu: { username: '', password: '' } });
+const accountMessage = ref('');
+const yuketangLogin = ref<'idle' | 'pending' | 'ready' | 'failed'>('idle');
+const yuketangMessage = ref('');
+const yuketangEnabled = ref(false);
+const yuketangBusy = ref(false);
+async function refreshYuketangStatus() {
+  try { const status = (await assignmentAPI.yuketangAvailability()).data; yuketangLogin.value = status.login; yuketangEnabled.value = status.enabled; }
+  catch { yuketangMessage.value = '无法获取雨课堂登录状态'; }
+}
+async function startYuketangLogin() {
+  if (yuketangBusy.value) return;
+  yuketangBusy.value = true; yuketangMessage.value = '';
+  try {
+    await assignmentAPI.yuketangLogin();
+    yuketangLogin.value = 'pending';
+    yuketangMessage.value = '请在本机打开的浏览器窗口中完成雨课堂登录，完成后点击“检查登录状态”。';
+  } catch (error: any) { yuketangMessage.value = error?.response?.data?.message || '无法打开雨课堂登录窗口'; }
+  finally { yuketangBusy.value = false; }
+}
+function saveAccount(platform: AssignmentPlatform) {
+  const form = accountForms.value[platform];
+  if (!form.username.trim() || !form.password) { accountMessage.value = '请填写完整账号和密码'; return; }
+  try {
+    const next = { ...savedAccounts.value, [platform]: { username: form.username.trim(), password: form.password } };
+    writePlatformCredentials(user.value.id, next); savedAccounts.value = next; form.password = '';
+    accountMessage.value = '账号已保存在当前浏览器';
+  } catch { accountMessage.value = '保存失败，请检查浏览器存储设置'; }
+}
+function deleteAccount(platform: AssignmentPlatform) {
+  try {
+    const next = { ...savedAccounts.value }; delete next[platform];
+    writePlatformCredentials(user.value.id, next); savedAccounts.value = next;
+    accountForms.value[platform] = { username: '', password: '' }; accountMessage.value = '账号已从当前浏览器删除';
+  } catch { accountMessage.value = '删除失败，请检查浏览器存储设置'; }
+}
 
 const profileCompleted = () =>
   Boolean(user.value?.college || user.value?.major || user.value?.grade);
@@ -22,6 +61,9 @@ onMounted(async () => {
   try {
     const res = await authAPI.me();
     user.value = res.data;
+    savedAccounts.value = readPlatformCredentials(res.data.id);
+    for (const platform of platforms) accountForms.value[platform.id].username = savedAccounts.value[platform.id]?.username || '';
+    void refreshYuketangStatus();
   } catch {
     /* 未登录时由路由守卫处理 */
   } finally {
@@ -126,6 +168,30 @@ function logout() {
         </p>
       </div>
 
+      <section id="assignment-accounts" class="settings-links" aria-label="作业平台账号">
+        <h3>作业平台账号</h3>
+        <p>账号和密码以明文保存在当前浏览器，同一设备上的其他使用者或脚本可能读取。请勿在公共设备使用；清除浏览器数据会删除账号。</p>
+        <form v-for="platform in platforms" :key="platform.id" class="account-form" @submit.prevent="saveAccount(platform.id)">
+          <strong>{{ platform.label }} · {{ savedAccounts[platform.id] ? '已配置' : '未配置' }}</strong>
+          <label>账号<input v-model="accountForms[platform.id].username" autocomplete="off" /></label>
+          <label>密码<input v-model="accountForms[platform.id].password" type="password" autocomplete="new-password" :placeholder="savedAccounts[platform.id] ? '输入密码以更新' : ''" /></label>
+          <div><button class="btn btn-primary" type="submit">保存</button> <button v-if="savedAccounts[platform.id]" class="btn btn-outline" type="button" @click="deleteAccount(platform.id)">删除账号</button></div>
+        </form>
+        <div class="account-form">
+          <strong>雨课堂 · {{ yuketangLogin === 'ready' ? '已登录' : yuketangLogin === 'pending' ? '等待登录' : yuketangLogin === 'failed' ? '登录失败' : '未登录' }}</strong>
+          <p v-if="!yuketangEnabled">此账号尚未获得本机雨课堂访问权限，请联系本机管理员配置。</p>
+          <p v-else>在本机浏览器完成登录，密码不会输入 UniFlow。登录状态仅供获准的 UniFlow 账号使用。</p>
+          <div><button class="btn btn-primary" type="button" :disabled="!yuketangEnabled || yuketangBusy || yuketangLogin === 'pending'" @click="startYuketangLogin">{{ yuketangLogin === 'ready' ? '重新登录' : '登录雨课堂' }}</button> <button class="btn btn-outline" type="button" @click="refreshYuketangStatus">检查登录状态</button></div>
+          <p v-if="yuketangMessage" role="status">{{ yuketangMessage }}</p>
+        </div>
+        <p v-if="accountMessage" role="status">{{ accountMessage }}</p>
+      </section>
+      <section class="settings-links" aria-label="账户与管理">
+        <h3>账户与管理</h3>
+        <router-link to="/courses"><span>课程管理</span><span>›</span></router-link>
+        <router-link to="/admin/resources"><span>资料管理</span><span>›</span></router-link>
+        <div class="unavailable"><span>学习偏好</span><small>尚未接入</small></div>
+      </section>
       <button class="btn btn-danger btn-lg logout" @click="logout">退出登录</button>
     </template>
 
@@ -138,6 +204,9 @@ function logout() {
 </template>
 
 <style scoped>
+.account-form{display:grid;gap:10px;padding:16px 0;border-bottom:1px solid var(--border)}
+.account-form label{display:grid;gap:4px;font-size:13px}.account-form input{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+.settings-links p{font-size:13px;color:var(--text-secondary)}
 .page { max-width: 680px; margin: 0 auto; padding: var(--space-4); }
 .empty-icon {
   width: 56px;
@@ -258,4 +327,5 @@ function logout() {
 }
 
 .logout { display: block; width: 100%; margin-top: var(--space-4); }
+.page{max-width:1100px;padding:28px 32px 80px}.profile-card{text-align:left;border-radius:8px}.avatar{margin:0 0 12px;background:var(--brand);box-shadow:none}.info-list{max-width:none;margin:18px 0 0}.settings-links{margin-top:16px;padding:18px 24px;background:var(--surface);border:1px solid var(--border);border-radius:8px}.settings-links h3{font-size:15px;margin:0 0 8px}.settings-links a,.settings-links .unavailable{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);color:var(--text);text-decoration:none;font-size:13px}.settings-links .unavailable{border:0;color:var(--text-secondary)}.settings-links small{color:var(--text-tertiary)}@media(max-width:760px){.page{padding:20px 16px 90px}}
 </style>

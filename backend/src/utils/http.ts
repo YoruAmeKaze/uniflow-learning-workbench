@@ -56,6 +56,12 @@ export async function requireUser(ctx: Context, req: Request) {
   return user
 }
 
+export async function requireAdmin(ctx: Context, req: Request) {
+  const user = await requireUser(ctx, req)
+  if (!user.is_admin) throw new HttpError(403, '需要管理员权限')
+  return user
+}
+
 /** 解析查询参数中的整数，非法时回退默认值 */
 export function queryInt(query: URLSearchParams, key: string, fallback: number, min?: number, max?: number): number {
   const raw = query.get(key)

@@ -10,6 +10,7 @@ interface Assignment {
   title: string
   course_name: string
   description: string
+  submission_url: string
   due_time: string | null
   is_completed: boolean
   created_at: string | null
@@ -273,6 +274,9 @@ function sourceBg(s: string) {
             <span v-if="a.course_name" class="course">{{ a.course_name }}</span>
             <span v-if="a.due_time" class="due-time">{{ a.due_time.replace("T", " ").slice(0, 16) }}</span>
           </div>
+          <a v-if="a.source === 'chaoxing' && a.submission_url" class="submission-link" :href="a.submission_url" target="_blank" rel="noopener noreferrer">
+            {{ a.is_completed ? '查看学习通作业' : '去学习通提交作业' }} ↗
+          </a>
         </div>
         <button class="del" :aria-label="`删除「${a.title}」`" @click="remove(a.id)">✕</button>
       </div>
@@ -436,6 +440,8 @@ function sourceBg(s: string) {
 .meta { display: flex; align-items: center; gap: var(--space-2); margin-top: 4px; font-size: 12px; }
 .course { color: var(--text-secondary); }
 .due-time { color: var(--text-tertiary); }
+.submission-link { display: inline-block; margin-top: 6px; color: var(--brand); font-size: 12px; text-decoration: none; }
+.submission-link:hover { text-decoration: underline; }
 .del {
   background: none; border: none; color: var(--text-tertiary); cursor: pointer;
   font-size: 14px; padding: var(--space-2); border-radius: var(--radius-sm);

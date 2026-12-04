@@ -126,7 +126,8 @@ test('模糊请求通过模型选Skill；模型可按偏好选择晚间时间块
 test('模型无效输出或不可用时仍有基础计划，不执行模型捏造的工具', async () => {
   for (const model of [async () => 'not json', async () => { throw new Error('offline') }]) {
     const result = await runPlanner('帮我安排今天', { tools: fixtures(), userId: 22, now, model })
-    assert.equal(result, null)
+    assert.equal(result?.plan.routing, 'fallback')
+    assert.equal(result?.plan.generation, 'fallback')
   }
   const result = await runPlanner('帮我理一下任务', { tools: fixtures(), userId: 22, now, model: async () => '{"skill":"delete_all","confidence":1}' })
   assert.equal(result, null)
@@ -141,7 +142,7 @@ test('模型路由明确返回none时回归普通Agent', async () => {
 test('超时Promise会按预算返回', async () => {
   await assert.rejects(within(new Promise(() => {}), 10), /timeout/)
 })
-test('真实Agent入口使用Skill并保留百炼非流式参数，返回执行记录', async () => {
+test('真实Agent入口使用DeepSeek标准参数，返回执行记录', async () => {
   const original = config
   setConfig({ ...config, llm: { ...config.llm, apiKey: 'test-key' } })
   try {
@@ -157,7 +158,7 @@ test('真实Agent入口使用Skill并保留百炼非流式参数，返回执行�
     assert.equal(result.plan?.skill, 'deadline_priority')
     assert.equal(result.plan?.steps.length, 2)
     assert.equal(result.plan?.generation, 'model')
-    assert.ok(requests.every((request) => request.enable_thinking === false))
+    assert.ok(requests.every((request) => request.enable_thinking === undefined))
     assert.deepEqual(result.createdTodos, [])
     assert.deepEqual(result.sources, [])
   } finally { setConfig(original) }

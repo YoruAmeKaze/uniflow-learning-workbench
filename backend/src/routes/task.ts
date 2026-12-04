@@ -2,6 +2,7 @@ import { Context } from 'cordis'
 import z from 'schemastery'
 import { HttpError, formatDateTime, parseBody, queryInt, route, requireUser, send } from '../utils/http'
 import type { Task } from '../types'
+import { assignmentIdentity, chaoxingBrowserEntry, isChaoxingCourseEntry, preferChaoxingWorkLink } from '../services/assignmentCrawler'
 
 const CreateSchema = z.object({
   title: z.string().required(),
@@ -30,6 +31,10 @@ function serialize(row: Task) {
   return { ...row, due_at: formatDateTime(row.due_at), created_at: formatDateTime(row.created_at), updated_at: formatDateTime(row.updated_at) }
 }
 
+function isPendingReview(assignment: { source: string; is_completed: boolean; description?: string }) {
+  return assignment.source === 'chaoxing' && assignment.is_completed && /^状态\s*[:：]\s*待批阅(?:\s|$)/.test(assignment.description || '')
+}
+
 async function ensureLegacyTasks(ctx: Context, userId: number): Promise<void> {
   const [todos, assignments] = await Promise.all([
     ctx.database.get('todo', { user_id: userId }),
@@ -50,7 +55,23 @@ async function ensureLegacyTasks(ctx: Context, userId: number): Promise<void> {
   for (const assignment of assignments as any[]) {
     const sourceId = assignment.remote_id || String(assignment.id)
     const key = `${assignment.source}:${sourceId}`
-    if (keys.has(key)) continue
+    if (keys.has(key)) {
+      const task = existing.find(row => row.source === assignment.source && row.source_id === sourceId)
+      if (task) {
+        const update: Partial<Task> = task.user_modified ? {} : {
+          course_name: assignment.course_name?.trim() || task.course_name,
+          description: assignment.description ?? '',
+          ...(assignment.due_time && new Date(assignment.due_time).getTime() !== (task.due_at ? new Date(task.due_at).getTime() : null)
+            ? { due_at: assignment.due_time } : {}),
+          status: assignment.is_completed ? 'completed' : 'pending',
+        }
+        if (isPendingReview(assignment)) Object.assign(update, { status: 'completed' })
+        if (Object.entries(update).some(([key, value]) => task[key as keyof Task] !== value)) {
+          await ctx.database.set('task', { id: task.id, user_id: userId, user_modified: task.user_modified }, { ...update, updated_at: new Date() })
+        }
+      }
+      continue
+    }
     await ctx.database.create('task', {
       user_id: userId, source: assignment.source || 'platform', source_type: 'assignment', source_id: sourceId,
       title: assignment.title, description: assignment.description ?? '', course_name: assignment.course_name ?? '',
@@ -72,7 +93,35 @@ export function apply(ctx: Context) {
     if (source) query.source = source
     if (sourceType) query.source_type = sourceType
     const rows = await ctx.database.get('task', query, { sort: { priority: 'desc', due_at: 'asc' } })
-    send(res, { items: rows.map((row: any) => serialize(row)) })
+    const assignments = await ctx.database.get('assignment', { user_id: user.id, source: 'chaoxing' }, { sort: { id: 'asc' } })
+    const identities = new Map<string, string>()
+    const links = new Map<string, { url: string; pendingReview: boolean }>()
+    for (const item of assignments) {
+      const identity = assignmentIdentity(item)
+      identities.set(item.remote_id || String(item.id), identity)
+      const previous = links.get(identity)
+      links.set(identity, {
+        url: preferChaoxingWorkLink(previous?.url, chaoxingBrowserEntry(item.submission_url, item.course_url)),
+        pendingReview: previous?.pendingReview || isPendingReview(item),
+      })
+    }
+    const unique = new Map<string, Task>()
+    for (const row of rows) {
+      const identity = row.source === 'chaoxing' && row.source_id ? identities.get(row.source_id) : undefined
+      const key = identity || `task:${row.id}`
+      const previous = unique.get(key)
+      if (!previous || (!previous.user_modified && row.user_modified)) unique.set(key, row)
+    }
+    send(res, { items: [...unique.values()].map(row => {
+      const identity = row.source === 'chaoxing' && row.source_id ? identities.get(row.source_id) : undefined
+      const link = identity ? links.get(identity) : undefined
+      const url = chaoxingBrowserEntry(link?.url || '')
+      return {
+        ...serialize(row), submission_url: url,
+        submission_fallback: isChaoxingCourseEntry(url),
+        pending_review: link?.pendingReview ?? false,
+      }
+    }) })
   }))
 
   ctx.server.post('/api/tasks', route(async (req, res) => {

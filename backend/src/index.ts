@@ -41,6 +41,8 @@ import { apply as notificationRoutes } from './routes/notification'
 import { apply as assignmentRoutes } from './routes/assignment'
 import { apply as taskRoutes } from './routes/task'
 import { apply as planRoutes } from './routes/plan'
+import { apply as learningRoutes } from './routes/learning'
+import { apply as resourceRoutes } from './routes/resource'
 
 async function main() {
   setConfig(loadConfig())
@@ -96,6 +98,8 @@ async function main() {
     ctx.plugin(assignmentRoutes),
     ctx.plugin(taskRoutes),
     ctx.plugin(planRoutes),
+    ctx.plugin(learningRoutes),
+    ctx.plugin(resourceRoutes),
   ])
 
   logger.info('UniFlow server ready at http://%s:%d', ctx.server.host, ctx.server.port)

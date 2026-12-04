@@ -16,15 +16,12 @@ watch(
 );
 
 const navItems = [
-  { to: "/", icon: "home" as const, label: "学习工作台" },
-  { to: "/tasks", icon: "check" as const, label: "全部任务" },
-  { to: "/plans", icon: "zap" as const, label: "AI 学习规划" },
-  { to: "/chat", icon: "chat" as const, label: "AI 助手" },
-  { to: "/notifications", icon: "bell" as const, label: "通知" },
-  { to: "/todos", icon: "check" as const, label: "待办" },
-  { to: "/assignments", icon: "book-open" as const, label: "作业" },
-  { to: "/courses", icon: "book" as const, label: "课程" },
-  { to: "/profile", icon: "user" as const, label: "我的" },
+  { to: "/learning", icon: "graduation" as const, label: "学习工作台" },
+  { to: "/tasks", icon: "check" as const, label: "课程与任务" },
+  { to: "/schedule", icon: "book" as const, label: "日程" },
+  { to: "/plans", icon: "chat" as const, label: "AI 学习规划" },
+  { to: "/resources", icon: "book-open" as const, label: "学习资料库" },
+  { to: "/profile", icon: "user" as const, label: "个人中心" },
 ];
 
 const isActive = (item: { to: string }) =>
@@ -35,7 +32,7 @@ const isActive = (item: { to: string }) =>
   <div class="app" :class="{ 'app-nav': showNav() }">
     <!-- 桌面侧边栏（Creator Studio 风格 · 浅色低饱和） -->
     <aside v-if="showNav()" class="sidebar" aria-label="主导航">
-      <router-link to="/" class="brand">
+      <router-link to="/learning" class="brand">
         <span class="brand-mark"><AppIcon name="graduation" :size="20" /></span>
         <span class="brand-name">UniFlow</span>
       </router-link>
@@ -61,25 +58,33 @@ const isActive = (item: { to: string }) =>
 
     <!-- 主内容区 -->
     <main class="content">
+      <div v-if="showNav()" class="topbar">
+        <span class="topbar-title">{{ route.meta.title || '学习工作台' }}</span>
+        <div class="topbar-actions">
+          <router-link to="/plans" title="AI 学习规划" aria-label="AI 学习规划"><AppIcon name="chat" :size="19" /></router-link>
+          <router-link to="/notifications" title="消息与通知" aria-label="消息与通知"><AppIcon name="bell" :size="19" /></router-link>
+          <router-link to="/profile" class="topbar-profile"><AppIcon name="user" :size="19" /><span>个人中心</span></router-link>
+        </div>
+      </div>
       <router-view />
     </main>
 
     <!-- 移动端底部导航 -->
     <nav v-if="showNav()" class="tab-bar" aria-label="主导航">
-      <router-link to="/" class="tab" exact-active-class="active">
-        <AppIcon name="home" :size="20" /><span>首页</span>
-      </router-link>
-      <router-link to="/chat" class="tab" active-class="active">
-        <AppIcon name="chat" :size="20" /><span>AI</span>
-      </router-link>
-      <router-link to="/notifications" class="tab" active-class="active">
-        <AppIcon name="bell" :size="20" /><span>通知</span>
+      <router-link to="/schedule" class="tab" exact-active-class="active">
+        <AppIcon name="book" :size="20" /><span>日程</span>
       </router-link>
       <router-link to="/tasks" class="tab" active-class="active">
         <AppIcon name="check" :size="20" /><span>任务</span>
       </router-link>
+      <router-link to="/learning" class="tab" exact-active-class="active">
+        <AppIcon name="graduation" :size="20" /><span>工作台</span>
+      </router-link>
       <router-link to="/plans" class="tab" active-class="active">
-        <AppIcon name="zap" :size="20" /><span>规划</span>
+        <AppIcon name="chat" :size="20" /><span>规划</span>
+      </router-link>
+      <router-link to="/resources" class="tab" active-class="active">
+        <AppIcon name="book-open" :size="20" /><span>资料</span>
       </router-link>
       <router-link to="/profile" class="tab" active-class="active">
         <AppIcon name="user" :size="20" /><span>我的</span>
@@ -436,6 +441,40 @@ body {
 
 @media (min-width: 1024px) {
   .tab-bar { display: none; }
+}
+
+/* Prototype-inspired shell */
+:root, :root[data-theme='light'], :root[data-theme='dark'] {
+  color-scheme: light;
+  --bg: #f7f9f8;
+  --surface: #fff;
+  --surface-2: #f2f6f4;
+  --text: #25342f;
+  --text-secondary: #65756f;
+  --text-tertiary: #899891;
+  --border: #e4ebe7;
+  --border-strong: #cddbd4;
+  --brand: #006d5b;
+  --brand-strong: #005747;
+  --brand-soft: #e8f3ef;
+  --overlay: rgba(255, 255, 255, .96);
+  --sidebar-width: 232px;
+  --radius: 8px;
+  --radius-lg: 8px;
+}
+.topbar { height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar-title { font-size: 15px; font-weight: 600; }
+.topbar-actions { display: flex; align-items: center; gap: 20px; }
+.topbar-actions a { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); text-decoration: none; font-size: 13px; }
+.topbar-actions a:hover { color: var(--brand); }
+@media (min-width: 1024px) {
+  .brand-mark { background: var(--brand); color: white; border-radius: 8px; }
+  .side-link { border-radius: 6px; }
+}
+@media (max-width: 600px) {
+  .topbar { padding: 0 16px; }
+  .topbar-actions { gap: 15px; }
+  .topbar-profile span { display: none; }
 }
 
 /* 尊重减弱动效偏好 */

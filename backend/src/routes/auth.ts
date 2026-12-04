@@ -25,6 +25,26 @@ interface UpdateProfileBody {
   grade?: string
 }
 
+const failures = new Map<string, { count: number; resetAt: number }>()
+const WINDOW_MS = 15 * 60 * 1000
+const MAX_FAILURES = 5
+
+function loginKey(req: any, studentId: string) {
+  return `${req.headers.get('x-forwarded-for') || 'local'}:${studentId}`
+}
+
+function assertLoginAllowed(key: string) {
+  const current = failures.get(key)
+  if (current && current.resetAt > Date.now() && current.count >= MAX_FAILURES) throw new HttpError(429, '登录失败次数过多，请 15 分钟后重试')
+  if (current && current.resetAt <= Date.now()) failures.delete(key)
+}
+
+function recordFailure(key: string) {
+  const current = failures.get(key)
+  if (!current || current.resetAt <= Date.now()) failures.set(key, { count: 1, resetAt: Date.now() + WINDOW_MS })
+  else current.count += 1
+}
+
 export function apply(ctx: Context) {
   // ---- 登录 ----
   ctx.server.post('/api/auth/login', route(async (req, res) => {
@@ -32,11 +52,15 @@ export function apply(ctx: Context) {
       student_id: z.string().max(20).required(),
       password: z.string().max(72).required(),
     }))
+    const key = loginKey(req, body.student_id)
+    assertLoginAllowed(key)
     const rows = await ctx.database.get('user', { student_id: body.student_id })
     const user = rows[0]
     if (!user || !ctx.auth.verifyPassword(body.password, user.hashed_password)) {
+      recordFailure(key)
       throw new HttpError(401, '学号或密码错误')
     }
+    failures.delete(key)
     const token = await ctx.auth.signToken(user.id)
     send(res, {
       access_token: token,

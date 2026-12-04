@@ -9,7 +9,6 @@
     "start": "node lib/index.js",
     "start:dev": "tsc -p tsconfig.json && node scripts/dev-db.mjs start && node lib/seedDemo.js && node lib/index.js",
     "seed:demo": "tsc -p tsconfig.json && node lib/seedDemo.js",
-    "start:ollama": "node scripts/start-with-ollama.mjs",
     "dev": "tsc -p tsconfig.json --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "tsc -p tsconfig.json && node lib/smoke.js",

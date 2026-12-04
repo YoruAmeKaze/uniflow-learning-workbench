@@ -25,6 +25,16 @@ const HOME_URL = `${SITE_BASE}/`
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
+export function noticeSourceUrl(value: string): string {
+  try {
+    const url = new URL(value)
+    if (url.hostname === 'jwc.cqupt.edu.cn') url.hostname = 'jw.cqupt.edu.cn'
+    return url.href
+  } catch {
+    return value
+  }
+}
+
 export interface NoticeItem {
   title: string
   source: string
@@ -70,6 +80,13 @@ export class NoticeCrawlerService {
       const href = (a.attr('href') ?? '').trim()
       const title = a.find('h3').first().text().trim()
       if (!href || !title) return
+      let source: URL
+      try {
+        source = new URL(href, HOME_URL)
+      } catch {
+        return
+      }
+      if (source.protocol !== 'http:' && source.protocol !== 'https:') return
 
       // 日期：<div class="date"><span>13</span><p>2026-08</p></div>
       const day = a.find('.date span').first().text().trim()
@@ -83,7 +100,7 @@ export class NoticeCrawlerService {
 
       items.push({
         title,
-        source: href.startsWith('http') ? href : `${SITE_BASE}/${href.replace(/^\.?\//, '')}`,
+        source: noticeSourceUrl(source.href),
         publishedAt,
       })
     })
@@ -126,7 +143,6 @@ export class NoticeCrawlerService {
       const candidate = $(selector).first().text()
       if (candidate.trim().length > text.trim().length) text = candidate
     }
-    if (!text.trim()) text = $('body').text()
     return text
       .replace(/\u00a0/g, ' ')
       .replace(/[ \t]+/g, ' ')
@@ -208,7 +224,14 @@ export class NoticeCrawlerService {
     const items = this.parseList(html)
 
     const existing = await this.ctx.database.get('notification', { user_id: systemId })
-    const existingBySource = new Map(existing.map((n) => [n.source, n]))
+    const existingBySource = new Map(existing.map((n) => [noticeSourceUrl(n.source), n]))
+    for (const row of existing) {
+      const source = noticeSourceUrl(row.source)
+      const sourceUrl = noticeSourceUrl(row.source_url || row.source)
+      if (source !== row.source || sourceUrl !== row.source_url) {
+        await this.ctx.database.set('notification', { id: row.id }, { source, source_url: sourceUrl })
+      }
+    }
 
     // 详情正文是 RAG 的主要语料。只为新通知或历史空正文通知抓取，避免每天重复请求旧页面。
     const enrichedItems = await Promise.all(items.map(async (item) => {
@@ -318,8 +341,6 @@ ${userContext || '（暂无学生信息，按通用方式判断）'}
             messages: [{ role: 'user', content: prompt }],
             temperature: 0.1,
             max_tokens: 160,
-            // 百炼 Qwen3 微调模型在非流式请求中必须关闭思考模式。
-            enable_thinking: false,
           }),
           signal: AbortSignal.timeout(30_000),
         })

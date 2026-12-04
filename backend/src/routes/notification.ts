@@ -8,7 +8,7 @@ import { Eval } from '@cordisjs/plugin-database'
 import z from 'schemastery'
 
 import { HttpError, parseBody, queryInt, route, requireUser, send } from '../utils/http'
-import { SYSTEM_USER_STUDENT_ID } from '../services/noticeCrawler'
+import { noticeSourceUrl, SYSTEM_USER_STUDENT_ID } from '../services/noticeCrawler'
 import { normalizeSourceUrl } from '../services/knowledge'
 
 /** 解析系统用户 id（不存在则返回 null，此时退化为只看自己的通知） */
@@ -74,7 +74,18 @@ export function apply(ctx: Context) {
       query,
       { sort: { published_at: 'desc' }, offset: (page - 1) * pageSize, limit: pageSize },
     )
-    send(res, { total, page, page_size: pageSize, items })
+    const globalIds = items.filter(item => item.user_id === systemId && systemId !== user.id).map(item => item.id)
+    const readRows = globalIds.length ? await ctx.database.get('notification_read', { user_id: user.id, notification_id: { $in: globalIds } }) : []
+    const readIds = new Set(readRows.map(row => row.notification_id))
+    send(res, { total, page, page_size: pageSize, items: items.map(item => {
+      if (item.user_id !== systemId) return item
+      return {
+        ...item,
+        source: noticeSourceUrl(item.source),
+        source_url: noticeSourceUrl(item.source_url || item.source),
+        is_read: systemId !== user.id ? readIds.has(item.id) : item.is_read,
+      }
+    }) })
   }))
 
   // ---- 分类列表（含全局通知）----
@@ -89,7 +100,7 @@ export function apply(ctx: Context) {
     send(res, categories)
   }))
 
-  // ---- 标记已读（含全局通知；is_read 为行级字段，全局通知的已读状态所有用户共享，MVP 简化）----
+  // ---- 标记已读 ----
   ctx.server.put('/api/notifications/:notification_id/read', route<{ notification_id: string }>(async (req, res) => {
     const user = await requireUser(ctx, req)
     const notificationId = Number(req.params.notification_id)
@@ -97,12 +108,17 @@ export function apply(ctx: Context) {
     const scope = systemId
       ? { $or: [{ user_id: user.id }, { user_id: systemId }] }
       : { user_id: user.id }
-    const result = await ctx.database.set(
-      'notification',
-      { id: notificationId, ...scope },
-      { is_read: true },
-    )
-    if (!result.matched) throw new HttpError(404, '通知不存在')
+    const rows = await ctx.database.get('notification', { id: notificationId, ...scope })
+    if (!rows.length) throw new HttpError(404, '通知不存在')
+    if (rows[0].user_id === systemId && systemId !== user.id) {
+      const query = { user_id: user.id, notification_id: notificationId }
+      if (!(await ctx.database.get('notification_read', query)).length) {
+        try { await ctx.database.create('notification_read', { ...query, read_at: new Date() }) }
+        catch (error) { if (!(await ctx.database.get('notification_read', query)).length) throw error }
+      }
+    } else {
+      await ctx.database.set('notification', { id: notificationId, user_id: user.id }, { is_read: true })
+    }
     send(res, { ok: true })
   }))
 
@@ -119,7 +135,7 @@ export function apply(ctx: Context) {
         const date = d
           ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
           : ''
-        return { title: it.title, date, url: it.source.replace(/jwc\.cqupt\.edu\.cn/i, 'jw.cqupt.edu.cn') }
+        return { title: it.title, date, url: it.source }
       })
       send(res, { ok: true, count: data.length, items: data })
     } catch (error) {

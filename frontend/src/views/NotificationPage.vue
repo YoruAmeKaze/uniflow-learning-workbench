@@ -1,286 +1,47 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
-import AppIcon from "../components/AppIcon.vue";
-import { notificationAPI } from "../api";
-import { formatRelativeTime } from "../utils/format";
-
-const items = ref<any[]>([]);
-const categories = ref<string[]>([]);
-const activeCat = ref("school"); // 默认只看学校通知
-const loading = ref(true);
-const loadingMore = ref(false);
-const page = ref(1);
-const total = ref(0);
-const showComposer = ref(false);
-const saving = ref(false);
-const saveError = ref("");
-const knowledgeForm = ref({
-  title: "",
-  content: "",
-  category: "general",
-  source: "手工录入",
-  source_url: "",
-});
-
-const hasMore = () => items.value.length < total.value;
-const categoryLabel = (category: string) => category === "school" ? "校园通知" : category === "competition" ? "比赛" : category === "college" ? "学院" : "我的知识";
-
-async function load() {
-  loading.value = true;
-  page.value = 1;
+import { computed, onMounted, ref } from 'vue'
+import { notificationAPI } from '../api'
+const items = ref<any[]>([]), categories = ref<string[]>([])
+const category = ref(''), query = ref(''), status = ref('all'), page = ref(1), total = ref(0)
+const loading = ref(false), saving = ref(false), message = ref(''), selected = ref<any>(null), mobileDetail = ref(false), composing = ref(false)
+const form = ref({ title: '', content: '', category: 'general', source: '手工录入', source_url: '' })
+const label = (value: string) => ({ school: '校园通知', competition: '比赛', college: '学院', general: '我的知识' } as Record<string, string>)[value] || value
+const shown = computed(() => items.value.filter(item => status.value === 'all' || (status.value === 'read' ? item.is_read : !item.is_read)))
+async function load(reset = true) {
+  if (loading.value) return
+  loading.value = true; message.value = ''
   try {
-    const res = await notificationAPI.list({ category: activeCat.value, page: 1 });
-    items.value = res.data.items;
-    total.value = res.data.total;
-    // 更新分类 tab
-    const catRes = await notificationAPI.categories();
-    categories.value = catRes.data;
-  } finally {
-    loading.value = false;
-  }
+    const next = reset ? 1 : page.value + 1
+    const result = await notificationAPI.list({ category: category.value || undefined, search: query.value.trim() || undefined, page: next })
+    items.value = reset ? result.data.items : [...items.value, ...result.data.items.filter((item: any) => !items.value.some(existing => existing.id === item.id))]
+    total.value = result.data.total; page.value = next
+    if (reset) { selected.value = null; mobileDetail.value = false }
+  } catch (error: any) { message.value = error?.response?.data?.message || '加载通知失败，请检查后端服务' }
+  finally { loading.value = false }
 }
-
-async function loadMore() {
-  if (loadingMore.value || !hasMore()) return;
-  loadingMore.value = true;
-  try {
-    const next = page.value + 1;
-    const res = await notificationAPI.list({ category: activeCat.value, page: next });
-    const seen = new Set(items.value.map((n) => n.id));
-    items.value.push(...res.data.items.filter((n: any) => !seen.has(n.id)));
-    total.value = res.data.total;
-    page.value = next;
-  } finally {
-    loadingMore.value = false;
-  }
+async function open(item: any) {
+  selected.value = item; mobileDetail.value = true
+  if (!item.is_read) try { await notificationAPI.markRead(item.id); item.is_read = true } catch (error: any) { message.value = error?.response?.data?.message || '标记已读失败' }
 }
-
-async function markRead(n: any) {
-  if (n.is_read) return;
-  await notificationAPI.markRead(n.id);
-  n.is_read = true;
+async function save() {
+  if (!form.value.title.trim() || !form.value.content.trim() || saving.value) return
+  saving.value = true; message.value = ''
+  try { await notificationAPI.create(form.value); composing.value = false; form.value = { title: '', content: '', category: 'general', source: '手工录入', source_url: '' }; category.value = ''; await load() }
+  catch (error: any) { message.value = error?.response?.data?.message || '保存失败' }
+  finally { saving.value = false }
 }
-
-async function selectCategory(category: string) {
-  if (category === activeCat.value) return;
-  activeCat.value = category;
-  await load();
-}
-
-async function saveKnowledge() {
-  if (!knowledgeForm.value.title.trim() || !knowledgeForm.value.content.trim() || saving.value) return;
-  saving.value = true;
-  saveError.value = "";
-  try {
-    await notificationAPI.create({
-      title: knowledgeForm.value.title.trim(),
-      content: knowledgeForm.value.content.trim(),
-      category: knowledgeForm.value.category,
-      source: knowledgeForm.value.source.trim() || "手工录入",
-      source_url: knowledgeForm.value.source_url.trim(),
-    });
-    activeCat.value = knowledgeForm.value.category;
-    knowledgeForm.value = { title: "", content: "", category: "general", source: "手工录入", source_url: "" };
-    showComposer.value = false;
-    await load();
-  } catch (error: any) {
-    saveError.value = error?.response?.data?.message || "保存失败，请稍后重试";
-  } finally {
-    saving.value = false;
-  }
-}
-
-onMounted(load);
+function validUrl(value: string) { try { const url = new URL(value); return url.protocol === 'https:' || url.protocol === 'http:' } catch { return false } }
+onMounted(async () => { await load(); try { categories.value = (await notificationAPI.categories()).data } catch { message.value = '分类加载失败' } })
 </script>
-
 <template>
-  <div class="page">
-    <header class="page-header">
-      <h2>校园通知</h2>
-      <div class="header-actions">
-        <button class="btn btn-primary btn-small" @click="showComposer = !showComposer">
-          {{ showComposer ? "取消录入" : "录入知识" }}
-        </button>
-        <span v-if="items.length" class="unread-count" :class="{ none: !items.some((n) => !n.is_read) }">
-          {{ items.filter((n) => !n.is_read).length }} 条未读
-        </span>
-      </div>
-    </header>
-
-    <form v-if="showComposer" class="composer card-surface" @submit.prevent="saveKnowledge">
-      <div class="composer-title">新增知识</div>
-      <input v-model="knowledgeForm.title" required maxlength="200" placeholder="标题，例如：奖学金申请要求" aria-label="知识标题" />
-      <textarea v-model="knowledgeForm.content" required rows="6" placeholder="粘贴或输入完整正文，系统会自动分成 300–500 token 片段用于检索" aria-label="知识正文" />
-      <div class="composer-grid">
-        <select v-model="knowledgeForm.category" aria-label="知识分类">
-          <option value="general">我的知识</option>
-          <option value="school">校园通知</option>
-          <option value="college">学院通知</option>
-          <option value="competition">比赛活动</option>
-        </select>
-        <input v-model="knowledgeForm.source" placeholder="来源名称（可选）" aria-label="来源名称" />
-      </div>
-      <input v-model="knowledgeForm.source_url" type="url" placeholder="原文链接（可选，回答中可点击）" aria-label="原文链接" />
-      <p v-if="saveError" class="form-error">{{ saveError }}</p>
-      <button class="btn btn-primary" type="submit" :disabled="saving || !knowledgeForm.title.trim() || !knowledgeForm.content.trim()">
-        {{ saving ? "保存中…" : "保存并建立知识索引" }}
-      </button>
-    </form>
-
-    <!-- 重要通知高亮区 -->
-    <section v-if="items.filter((n) => n.is_important).length" class="important-section" aria-label="重要通知">
-      <div v-for="n in items.filter((n) => n.is_important)" :key="n.id" class="important-item card-surface">
-        <div class="important-header">
-          <span class="important-tag">重要</span>
-          <span class="important-title">{{ n.title }}</span>
-        </div>
-        <p v-if="n.summary" class="important-summary">{{ n.summary }}</p>
-        <div class="important-meta">
-          <span>{{ formatRelativeTime(n.published_at) }}</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 官方通知与人工录入知识分开浏览 -->
-    <div class="tabs" role="tablist" aria-label="通知分类">
-      <button
-        v-for="category in ['school', ...categories.filter((c) => c !== 'school')]"
-        :key="category"
-        class="tab"
-        :class="{ active: activeCat === category }"
-        @click="selectCategory(category)"
-      >{{ categoryLabel(category) }}</button>
-    </div>
-
-    <div v-if="loading" class="list" aria-busy="true">
-      <div v-for="i in 5" :key="i" class="item skeleton" style="height: 76px" />
-    </div>
-
-    <div v-else-if="!items.length" class="empty-state card-surface">
-      <span class="empty-icon"><AppIcon name="inbox" :size="30" /></span>
-      <div class="empty-title">暂时没有通知</div>
-      <p class="empty-desc">新的校园通知会第一时间出现在这里</p>
-    </div>
-
-    <div v-else class="list">
-      <div
-        v-for="n in items"
-        :key="n.id"
-        class="item card-surface"
-        :class="{ unread: !n.is_read }"
-        role="button"
-        tabindex="0"
-        :aria-label="`${n.title}，${n.is_read ? '已读' : '未读'}，点击标记已读`"
-        @click="markRead(n)"
-        @keyup.enter="markRead(n)"
-      >
-        <div class="item-top">
-          <span class="item-title">{{ n.title }}</span>
-          <span v-if="!n.is_read" class="dot" aria-hidden="true" />
-        </div>
-        <div class="item-meta">
-          <span class="cat">{{ n.category }}</span>
-          <span>{{ formatRelativeTime(n.published_at) }}</span>
-        </div>
-      </div>
-
-      <div class="pager">
-        <button
-          v-if="hasMore()"
-          class="btn btn-outline"
-          :disabled="loadingMore"
-          @click="loadMore"
-        >
-          <template v-if="loadingMore">加载中…</template>
-          <template v-else>加载更多（{{ items.length }}/{{ total }}）</template>
-        </button>
-        <p v-else class="all-loaded">已显示全部 {{ total }} 条通知</p>
-      </div>
-    </div>
+  <div class="page"><header class="head"><div><h1>消息与通知</h1><p>查看校园通知和个人知识</p></div><button class="outline" @click="composing = true">＋ 新建知识</button></header>
+    <p v-if="message" class="notice" role="alert">{{ message }}</p>
+    <section class="toolbar"><div class="tabs"><button v-for="tab in [{id:'all',name:'全部'},{id:'unread',name:'未读'},{id:'read',name:'已读'}]" :key="tab.id" :class="{ active: status === tab.id }" @click="status = tab.id">{{ tab.name }}</button></div><select v-model="category" aria-label="通知分类" @change="load()"><option value="">全部来源</option><option v-for="item in categories" :key="item" :value="item">{{ label(item) }}</option></select><form @submit.prevent="load()"><input v-model="query" placeholder="搜索标题" aria-label="搜索标题" /><button>搜索</button></form><span>共 {{ total }} 条</span></section>
+    <div class="message-layout" :class="{ 'mobile-detail': mobileDetail }"><section class="list"><header>消息列表 <small>按时间倒序</small></header><p v-if="loading && !items.length" class="empty">正在加载…</p><p v-else-if="!shown.length" class="empty">暂无符合条件的消息</p><button v-for="item in shown" :key="item.id" class="message-item" :class="{ current: selected?.id === item.id, unread: !item.is_read }" @click="open(item)"><span class="meta">{{ label(item.category) }} <time>{{ item.published_at ? new Date(item.published_at).toLocaleDateString('zh-CN') : '' }}</time></span><strong>{{ item.title }}</strong><span class="summary">{{ item.summary || item.content }}</span></button><button v-if="items.length < total" class="load-more" :disabled="loading" @click="load(false)">{{ loading ? '加载中…' : '加载更多' }}</button></section>
+      <section class="reader"><button class="back" @click="mobileDetail = false">‹ 返回消息列表</button><template v-if="selected"><div class="reader-meta">{{ label(selected.category) }} · {{ selected.source || '通知' }}</div><h2>{{ selected.title }}</h2><p class="date">{{ selected.published_at ? new Date(selected.published_at).toLocaleString('zh-CN') : '' }}</p><p class="body">{{ selected.content }}</p><a v-if="selected.source_url && validUrl(selected.source_url)" :href="selected.source_url" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></template><p v-else class="empty">选择一条消息查看详情</p></section></div>
+    <div v-if="composing" class="mask" @click.self="composing = false"><form class="dialog" @submit.prevent="save"><div class="dialog-head"><h2>新建知识</h2><button type="button" aria-label="关闭" @click="composing = false">×</button></div><label>标题<input v-model="form.title" required maxlength="200" /></label><label>内容<textarea v-model="form.content" required rows="5" /></label><label>分类<select v-model="form.category"><option value="general">我的知识</option><option value="school">校园通知</option><option value="competition">比赛</option><option value="college">学院</option></select></label><label>原文链接<input v-model="form.source_url" type="url" /></label><p v-if="message" role="alert">{{ message }}</p><footer><button type="button" class="outline" @click="composing = false">取消</button><button class="primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button></footer></form></div>
   </div>
 </template>
-
 <style scoped>
-.page { max-width: 680px; margin: 0 auto; padding: var(--space-4); }
-.empty-icon {
-  width: 56px; height: 56px; margin: 0 auto var(--space-3);
-  display: flex; align-items: center; justify-content: center;
-  background: var(--success-soft); color: var(--success); border-radius: var(--radius-lg);
-}
-.page-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: var(--space-3);
-}
-.page-header h2 { font-size: 20px; font-weight: 700; }
-.header-actions { display: flex; align-items: center; gap: var(--space-2); }
-.btn-small { padding: 6px 10px; font-size: 12px; }
-.composer {
-  display: flex; flex-direction: column; gap: var(--space-2);
-  padding: var(--space-4); margin-bottom: var(--space-3);
-}
-.composer-title { font-size: 15px; font-weight: 650; }
-.composer input, .composer textarea, .composer select {
-  width: 100%; box-sizing: border-box; padding: 9px 10px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
-}
-.composer textarea { resize: vertical; line-height: 1.5; }
-.composer input:focus, .composer textarea:focus, .composer select:focus { outline: none; border-color: var(--brand); }
-.composer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-.form-error { margin: 0; color: var(--danger); font-size: 12px; }
-.unread-count {
-  font-size: 12px; font-weight: 600; padding: 2px 10px;
-  border-radius: 999px; background: var(--danger-soft); color: var(--danger);
-}
-.unread-count.none { background: var(--surface-2); color: var(--text-tertiary); }
-
-/* 重要通知 */
-.important-section { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
-.important-item {
-  border-left: 3px solid var(--brand);
-  background: var(--brand-soft);
-  padding: var(--space-3);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-.important-header { display: flex; align-items: flex-start; gap: var(--space-2); margin-bottom: var(--space-1); }
-.important-tag {
-  flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 1px 6px;
-  border-radius: 999px; background: var(--brand); color: #fff;
-}
-.important-title { font-size: 14px; font-weight: 600; color: var(--brand); line-height: 1.4; }
-.important-summary { font-size: 13px; color: var(--text-secondary); margin: var(--space-1) 0 var(--space-2); line-height: 1.5; }
-.important-meta { font-size: 12px; color: var(--text-tertiary); }
-
-.tabs { display: flex; gap: var(--space-1); background: var(--surface-2); padding: 3px; border-radius: 999px; margin-bottom: var(--space-3); }
-.tab {
-  padding: var(--space-1) var(--space-3); border: none; border-radius: 999px;
-  background: transparent; color: var(--text-secondary); font-size: 13px;
-  font-family: inherit; cursor: pointer;
-  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-.tab.active { background: var(--surface); color: var(--brand); font-weight: 600; box-shadow: var(--shadow-card); }
-
-.list { display: flex; flex-direction: column; gap: var(--space-2); }
-.item {
-  display: flex; flex-direction: column; gap: 4px;
-  padding: var(--space-3) var(--space-4);
-  transition: opacity var(--duration-fast) var(--ease-out);
-  cursor: pointer;
-}
-.item.unread .item-title { font-weight: 600; }
-.item-top { display: flex; align-items: center; gap: var(--space-2); }
-.item-title { font-size: 14px; color: var(--text); }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex-shrink: 0; }
-.item-meta { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-tertiary); }
-.cat { font-weight: 500; }
-.pager { margin-top: var(--space-3); }
-.btn {
-  display: block; width: 100%; padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md); font-size: 13px; font-family: inherit; cursor: pointer;
-  transition: background var(--duration-fast) var(--ease-out);
-}
-.btn-outline { background: transparent; border: 1.5px solid var(--border); color: var(--text-secondary); }
-.btn-outline:not(:disabled):hover { background: var(--surface-2); }
-.btn-outline:disabled { opacity: 0.5; cursor: not-allowed; }
-.all-loaded { text-align: center; font-size: 13px; color: var(--text-tertiary); padding: var(--space-3); }
+.page{max-width:1440px;margin:auto;padding:28px 32px 80px;color:var(--text)}.head{display:flex;justify-content:space-between;align-items:center;gap:12px}.head h1{font-size:23px;margin:0 0 6px}.head p{margin:0;color:var(--text-secondary);font-size:13px}.outline,.primary{padding:9px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}.primary{background:var(--brand);border-color:var(--brand);color:white}.notice{padding:10px;color:#915c00;background:#fff5df}.toolbar{display:flex;align-items:center;gap:12px;margin:20px 0 14px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px}.tabs{display:flex;gap:3px}.tabs button{border:0;background:none;padding:8px;color:var(--text-secondary);cursor:pointer}.tabs button.active{color:var(--brand);background:var(--brand-soft);border-radius:5px}.toolbar input,.toolbar select{padding:8px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text)}.toolbar form{display:flex;gap:6px;margin-left:auto}.toolbar form button{border:0;background:none;color:var(--brand);cursor:pointer}.toolbar>span{font-size:12px;color:var(--text-secondary);white-space:nowrap}.message-layout{display:grid;grid-template-columns:minmax(250px,360px) minmax(0,1fr);min-height:520px;border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden}.list{border-right:1px solid var(--border)}.list header{padding:16px;font-weight:600;border-bottom:1px solid var(--border)}.list small{float:right;font-weight:400;color:var(--text-secondary)}.message-item{display:block;width:100%;text-align:left;padding:14px 16px;border:0;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}.message-item.current{background:var(--brand-soft)}.message-item.unread strong:before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:var(--brand)}.meta,.summary{display:block;color:var(--text-secondary);font-size:12px}.meta time{float:right}.message-item strong{display:block;margin:8px 0;font-size:13px}.summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.load-more{display:block;margin:12px auto;border:0;background:none;color:var(--brand);cursor:pointer}.reader{padding:25px 30px;min-width:0}.reader h2{font-size:20px}.reader-meta,.date{font-size:12px;color:var(--text-secondary)}.body{white-space:pre-wrap;line-height:1.8;font-size:14px;overflow-wrap:anywhere}.reader a{color:var(--brand)}.empty{padding:45px 15px;text-align:center;color:var(--text-secondary);font-size:13px}.back{display:none}.mask{position:fixed;inset:0;z-index:200;display:flex;justify-content:center;align-items:center;padding:16px;background:#0006}.dialog{width:min(100%,500px);max-height:90vh;overflow:auto;background:var(--surface);border-radius:8px;padding:24px}.dialog-head{display:flex;justify-content:space-between}.dialog-head h2{font-size:18px;margin:0}.dialog-head button{border:0;background:none;font-size:24px;cursor:pointer}.dialog label{display:block;margin-top:12px;font-size:13px}.dialog label input,.dialog textarea,.dialog select{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit}.dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}@media(max-width:760px){.page{padding:20px 16px 90px}.head h1{font-size:20px}.toolbar{flex-wrap:wrap}.toolbar form{margin-left:0;flex:1}.toolbar form input{width:100%;min-width:0}.message-layout{display:block;min-height:400px}.list{border:0}.reader{display:none;padding:18px}.mobile-detail .list{display:none}.mobile-detail .reader{display:block}.back{display:block;border:0;background:none;color:var(--brand);padding:0 0 20px;cursor:pointer}}
 </style>

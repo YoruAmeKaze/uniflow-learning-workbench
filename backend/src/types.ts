@@ -14,6 +14,9 @@ declare module '@cordisjs/plugin-database' {
     study_plan: StudyPlan
     study_session: StudySession
     schedule_event: ScheduleEvent
+    resource: Resource
+    resource_category: ResourceCategory
+    resource_favorite: ResourceFavorite
   }
 }
 
@@ -166,6 +169,24 @@ export interface ScheduleEvent {
   source: string
   status: string
 }
+
+export interface Resource {
+  id: number
+  course_id: number | null
+  category_id: number | null
+  uploader_id: number
+  title: string
+  description: string
+  original_name: string
+  storage_key: string
+  mime_type: string
+  size_bytes: number
+  created_at: Date | null
+  updated_at: Date | null
+}
+
+export interface ResourceCategory { id: number; name: string; course_id: number | null; created_at: Date | null }
+export interface ResourceFavorite { id: number; resource_id: number; user_id: number; created_at: Date | null }
 
 /** 对外 API 的用户信息（不含密码哈希） */
 export interface UserProfile {

@@ -4,18 +4,13 @@ import { createRouter, createWebHistory } from "vue-router";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    {
-      path: "/",
-      name: "home",
-      component: () => import("../views/HomePage.vue"),
-      meta: { title: "学习工作台" },
-    },
-    {
-      path: "/chat",
-      name: "chat",
-      component: () => import("../views/ChatPage.vue"),
-      meta: { title: "AI聊天" },
-    },
+    { path: "/", redirect: "/learning" },
+    { path: "/learning", name: "learning", component: () => import("../views/LearningWorkbench.vue"), meta: { title: "学习工作台" } },
+    { path: "/plans", name: "plans", component: () => import("../views/PlanPage.vue"), meta: { title: "AI 学习规划" } },
+    { path: "/schedule", name: "schedule", component: () => import("../views/SchedulePage.vue"), meta: { title: "日程" } },
+    { path: "/tasks", name: "tasks", component: () => import("../views/TaskPage.vue"), meta: { title: "课程与任务" } },
+    { path: "/resources", name: "resources", component: () => import("../views/ResourcePage.vue"), meta: { title: "学习资料库" } },
+    { path: "/admin/resources", name: "admin-resources", component: () => import("../views/AdminResourcePage.vue"), meta: { title: "资料管理" } },
     {
       path: "/notifications",
       name: "notifications",
@@ -27,30 +22,6 @@ const router = createRouter({
       name: "courses",
       component: () => import("../views/CoursePage.vue"),
       meta: { title: "课表" },
-    },
-    {
-      path: "/todos",
-      name: "todos",
-      component: () => import("../views/TodoPage.vue"),
-      meta: { title: "待办" },
-    },
-    {
-      path: "/tasks",
-      name: "tasks",
-      component: () => import("../views/TaskPage.vue"),
-      meta: { title: "全部任务" },
-    },
-    {
-      path: "/plans",
-      name: "plans",
-      component: () => import("../views/PlanPage.vue"),
-      meta: { title: "AI 学习规划" },
-    },
-    {
-      path: "/assignments",
-      name: "assignments",
-      component: () => import("../views/AssignmentPage.vue"),
-      meta: { title: "作业" },
     },
     {
       path: "/profile",

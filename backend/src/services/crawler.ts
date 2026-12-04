@@ -222,7 +222,11 @@ export class JwxtCrawlerService {
     }
 
     const [startTime] = SLOT_TIME_MAP[effectiveStart] ?? ['08:00', '09:40']
-    const [, endTime] = SLOT_TIME_MAP[effectiveEnd] ?? ['08:00', '09:40']
+    const [, defaultEndTime] = SLOT_TIME_MAP[effectiveEnd] ?? ['08:00', '09:40']
+    // 三连堂有单独的结束时间，不能套用相邻两节共用的时间段。
+    const endTime = effectiveStart === 1 && effectiveEnd === 3 ? '11:00'
+      : effectiveStart === 5 && effectiveEnd === 7 ? '17:00'
+      : defaultEndTime
 
     return {
       name: name || `未知课程-${dayOfWeek}-${effectiveStart}`,

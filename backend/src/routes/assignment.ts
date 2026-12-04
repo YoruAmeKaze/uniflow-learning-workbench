@@ -7,8 +7,9 @@
  */
 import { Context } from 'cordis'
 import { route, send, requireUser } from '../utils/http'
-import { AssignmentCrawlerService, fetchFromCquptLms } from '../services/assignmentCrawler'
+import { AssignmentCrawlerService, fetchFromCquptLms, chaoxingBrowserEntry } from '../services/assignmentCrawler'
 import { config } from '../config'
+import { startYuketangLogin, yuketangStatus, readYuketangHistory } from '../services/yuketang'
 
 function currentSemesterRange(): { start: Date; end: Date } {
   const start = new Date(`${config.semester.start}T00:00:00`)
@@ -49,6 +50,7 @@ export function apply(ctx: Context) {
       title: r.title,
       course_name: r.course_name,
       description: r.description,
+      submission_url: r.source === 'chaoxing' ? chaoxingBrowserEntry(r.submission_url || '', r.course_url) : '',
       due_time: r.due_time,
       is_completed: r.is_completed,
       created_at: r.created_at,
@@ -69,9 +71,12 @@ export function apply(ctx: Context) {
     if (!smartestu_id && !chaoxing_username) {
       return send(res, { error: '请至少提供一个平台的账号' }, 400)
     }
+    if (Boolean(smartestu_id) !== Boolean(smartestu_password) || Boolean(chaoxing_username) !== Boolean(chaoxing_password)) {
+      return send(res, { error: '请完整填写所选平台的账号和密码' }, 400)
+    }
 
     const svc = new AssignmentCrawlerService(ctx)
-    const count = await svc.crawlAndUpsert(
+    const result = await svc.crawlAndUpsert(
       user.id,
       smartestu_id,
       smartestu_password,
@@ -79,7 +84,31 @@ export function apply(ctx: Context) {
       chaoxing_password,
     )
 
-    send(res, { imported: count })
+    if (!result.succeeded) {
+      return send(res, { message: result.errors.join('；') || '没有可抓取的平台' }, 502)
+    }
+    send(res, { imported: result.imported, errors: result.errors })
+  }))
+
+  ctx.server.get('/api/assignments/yuketang/availability', route(async (req, res) => {
+    const user = await requireUser(ctx, req)
+    send(res, yuketangStatus(user.student_id))
+  }))
+
+  ctx.server.post('/api/assignments/yuketang/login', route(async (req, res) => {
+    const user = await requireUser(ctx, req)
+    send(res, startYuketangLogin(user.id, user.student_id), 202)
+  }))
+
+  ctx.server.post('/api/assignments/yuketang/history', route(async (req, res) => {
+    const user = await requireUser(ctx, req)
+    const result = await readYuketangHistory(user.student_id)
+    const assignments = result.items.filter(item => item.title?.trim() && item.due_at && Number.isFinite(Date.parse(item.due_at))).map(item => ({
+      source: 'yuketang' as const, remote_id: item.id, title: item.title, course_name: item.course_name,
+      description: '来源：雨课堂', submission_url: '', due_time: new Date(item.due_at!), is_completed: false,
+    }))
+    if (assignments.length) await new AssignmentCrawlerService(ctx).upsert(user.id, assignments)
+    send(res, result)
   }))
 
   /** 打开本机浏览器完成统一认证，并导入学校 LMS 作业 */

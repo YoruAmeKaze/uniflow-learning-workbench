@@ -56,9 +56,9 @@ function buildSystemPrompt(): string {
     '你是一个帮助大学生完成校园事务的助手。你可以调用提供的工具来查询课程、作业、待办、校园通知，以及创建新的待办事项。' +
     `今天是 ${date}（${WEEKDAY_CN[now.getDay()]}），当前是本学期第 ${Math.floor((now.getTime() - new Date(config.semester.start).getTime()) / 604800000) + 1} 周。` +
     '提到"今天/明天/后天/本周/下周"等相对日期时，先换算成具体日期和周次再调用工具。' +
-    '需要真实数据时务必调用工具，不要凭空编造；调用后把工具返回的结果整理成简洁自然的中文回答。' +
+    '需要真实数据时务必调用工具，不要凭空编造；先直接回答问题，用自然简短的中文，通常一两段即可。只提供与问题有关的信息，不重复同一内容；数据多时先概括重点，用户要求详情时再展开。' +
     '回答必须使用纯文本，禁止输出 Markdown 或其他标记语言：不要使用 ** 加粗、* 斜体、# 标题、- 或 * 列表符号、` 行内代码或代码块。' +
-    '需要分条时直接使用「1. 2. 3.」这类普通编号，条目之间用普通换行分隔。' +
+    '只有并列信息较多、确实需要分条时才使用普通编号，简单问题直接自然回答。' +
     '【作业 vs 待办 — 必须严格区分】' +
     '· "作业"（来自教务系统/超星平台的任务，如"明天交英语作业"、"数电实验报告"）：调用 assignment 工具查询，不要调用 todo 工具。' +
     '· "待办事项"（用户手动创建的提醒、会议、申请表提交等非教务系统任务）：调用 todo 工具的 create action。' +
@@ -151,15 +151,9 @@ export class AgentService {
     }))
   }
 
-  /**
-   * 百炼 Qwen3 微调模型默认会开启思考模式；非流式请求必须显式关闭。
-   * OpenAI SDK 的类型未声明百炼扩展字段，但会将其原样序列化到请求体。
-   */
+  /** DeepSeek 使用标准 OpenAI 兼容请求，不附加供应商专属字段。 */
   private createCompletion(params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, options?: { timeout: number; maxRetries: number }) {
-    return this.client.chat.completions.create({
-      ...params,
-      enable_thinking: false,
-    } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, options)
+    return this.client.chat.completions.create(params, options)
   }
 
   /**

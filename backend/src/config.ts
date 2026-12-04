@@ -27,9 +27,9 @@ export interface AppConfig {
     /** 过期时间（分钟） */
     expiresInMinutes: number
   }
-  /** LLM (OpenAI Compatible：DeepSeek 云端 / Ollama 本地) */
+  /** DeepSeek OpenAI-compatible API */
   llm: {
-    provider: 'ollama' | 'openai'
+    provider: 'openai'
     apiKey: string
     baseUrl: string
     model: string
@@ -38,6 +38,7 @@ export interface AppConfig {
   server: {
     host: string
     port: number
+    corsOrigins: string[]
   }
   /** 文件上传 */
   upload: {
@@ -71,6 +72,10 @@ export interface AppConfig {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const debug = env.DEBUG !== 'false'
+  const secret = env.SECRET_KEY ?? 'change-me-to-a-random-secret-key'
+  if (!debug && (secret === 'change-me-to-a-random-secret-key' || secret.length < 32)) {
+    throw new Error('生产模式必须配置至少 32 个字符的 SECRET_KEY')
+  }
   // 应用调试开关只进入 config.debug；从环境变量移除 DEBUG，
   // 避免 OpenAI SDK 在 process.env.DEBUG === 'true' 时打印全量请求/响应日志（OpenAI:DEBUG 刷屏）
   if (env === process.env) delete process.env.DEBUG
@@ -85,13 +90,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       charset: env.DB_CHARSET ?? 'utf8mb4_general_ci',
     },
     jwt: {
-      secret: env.SECRET_KEY ?? 'change-me-to-a-random-secret-key',
+      secret,
       expiresInMinutes: Number(env.ACCESS_TOKEN_EXPIRE_MINUTES ?? 1440),
     },
     llm: buildLlmConfig(env),
     server: {
       host: env.SERVER_HOST ?? '127.0.0.1',
       port: Number(env.SERVER_PORT ?? 8000),
+      corsOrigins: (env.CORS_ORIGINS ?? 'http://127.0.0.1:5173,http://localhost:5173').split(',').map((origin) => origin.trim()).filter(Boolean),
     },
     upload: {
       maxMb: Number(env.UPLOAD_MAX_MB ?? 10),
@@ -128,21 +134,11 @@ function buildEmbeddingConfig(env: NodeJS.ProcessEnv): AppConfig['embedding'] {
   }
 }
 
-/** LLM 配置：LLM_PROVIDER=ollama 时默认指向本地 Ollama，否则按 OpenAI 兼容云端处理 */
+/** DeepSeek 配置；保留可配置 base URL 方便测试代理。 */
 function buildLlmConfig(env: NodeJS.ProcessEnv): AppConfig['llm'] {
-  const provider = env.LLM_PROVIDER === 'ollama' ? 'ollama' : 'openai'
-  if (provider === 'ollama') {
-    return {
-      provider,
-      // Ollama 的 /v1 端点不校验 key，但 openai 客户端要求非空
-      apiKey: env.LLM_API_KEY ?? 'ollama',
-      baseUrl: env.LLM_BASE_URL ?? 'http://127.0.0.1:11434/v1',
-      model: env.LLM_MODEL ?? env.OLLAMA_MODEL ?? 'qwen2.5:7b',
-    }
-  }
   return {
-    provider,
-    apiKey: env.LLM_API_KEY ?? '',
+    provider: 'openai',
+    apiKey: env.DEEPSEEK_API_KEY ?? env.LLM_API_KEY ?? '',
     baseUrl: env.LLM_BASE_URL ?? 'https://api.deepseek.com',
     model: env.LLM_MODEL ?? 'deepseek-chat',
   }

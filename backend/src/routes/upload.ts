@@ -26,15 +26,37 @@ export function apply(ctx: Context) {
     if (!isSupportedFile(file.name)) {
       throw new HttpError(415, '不支持的文件类型，请上传 PDF / TXT / Markdown 文件')
     }
+    const expectedMime: Record<string, string[]> = {
+      '.pdf': ['application/pdf'],
+      '.txt': ['text/plain'],
+      '.md': ['text/markdown', 'text/plain'],
+    }
+    const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+    if (file.type && !expectedMime[extension]?.includes(file.type)) {
+      throw new HttpError(415, '文件扩展名与 MIME 类型不匹配')
+    }
 
-    // 步骤①：解析文件 → 文本
+    const buffer = Buffer.from(await file.arrayBuffer())
+    if (extension === '.pdf' && buffer.subarray(0, 5).toString() !== '%PDF-') throw new HttpError(415, 'PDF 文件头校验失败')
+    if (extension === '.txt' || extension === '.md') {
+      const textProbe = buffer.subarray(0, Math.min(buffer.length, 4096)).toString('utf8')
+      if (textProbe.includes('\u0000')) throw new HttpError(415, '文本文件内容无效')
+    }
     let parsed
+    let timeout: ReturnType<typeof setTimeout> | undefined
     try {
-      const buffer = Buffer.from(await file.arrayBuffer())
-      parsed = await parseFileToText(file.name, buffer)
+      parsed = await Promise.race([
+        parseFileToText(file.name, buffer),
+        new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('文件解析超时')), 30_000) }),
+      ])
     } catch (error) {
       ctx.logger('upload').warn(`文件解析失败: ${String(error)}`)
       throw new HttpError(422, error instanceof Error ? error.message : '文件解析失败')
+    } finally {
+      if (timeout) clearTimeout(timeout)
+    }
+    if (!parsed.text.trim()) {
+      throw new HttpError(422, '未能从文件中提取到文字内容（扫描版 PDF 暂不支持，请上传文字版 PDF 或 TXT）')
     }
     if (!parsed.text.trim()) {
       throw new HttpError(422, '未能从文件中提取到文字内容（扫描版 PDF 暂不支持，请上传文字版 PDF 或 TXT）')

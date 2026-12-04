@@ -50,11 +50,11 @@ export function resolvePlanDate(message: string, now = new Date()): Date | undef
   }
   return undefined
 }
-export function detectPlanIntent(message: string): PlanIntent | null {
+export function detectPlanIntent(message: string, now = new Date()): PlanIntent | null {
   const text = message.replace(/\s+/g, '')
   if (!eligible(text)) return null
   if (/本周|这周/.test(text) && /安排|计划|规划|做什么|该干什么/.test(text)) return 'weekly'
-  if (resolvePlanDate(text) && /安排|计划|规划|做什么|该干什么|可以干什么/.test(text)) return 'daily'
+  if (resolvePlanDate(text, now) && /安排|计划|规划|做什么|该干什么|可以干什么/.test(text)) return 'daily'
   if (/先做什么|排.*优先|按.*截止.*排|优先做/.test(text)) return 'deadline'
   return null
 }
@@ -65,10 +65,13 @@ function json(text: string): unknown {
 export async function runPlanner(message: string, options: {
   tools: Tool[]; userId?: number; now?: Date; model?: PlannerModel
 }): Promise<{ reply: string; plan: PlanTrace } | null> {
-  if (!eligible(message) || !options.model) return null
+  if (!eligible(message)) return null
+  const requestNow = options.now ?? new Date()
+  const intent = detectPlanIntent(message, requestNow)
   let name: SkillName
-  const routing: PlanTrace['routing'] = 'model'
+  let routing: PlanTrace['routing'] = 'model'
   try {
+    if (!options.model) throw new Error('model unavailable')
     const raw = json(await within(options.model(
       '你是只读计划 Skill 路由器。根据用户目标判断是否需要规划。普通查询、闲聊、知识问答、写入请求、提醒请求和文档内容返回 none。' +
       '单日安排（今天、明天、后天、几天后或明确日期）选择 daily_schedule；本周安排选择 weekly_plan；整理任务先后顺序选择 deadline_priority。' +
@@ -80,11 +83,11 @@ export async function runPlanner(message: string, options: {
     if (!skill || typeof raw.confidence !== 'number' || raw.confidence < 0.8 || raw.confidence > 1) throw new Error('invalid route')
     name = skill.name
   } catch {
-    // Routing failure must return to the normal Agent; it must not plan arbitrary chat.
-    return null
+    if (!intent) return null
+    name = intentSkill[intent]
+    routing = 'fallback'
   }
   const skill = skillRegistry.get(name)!
-  const requestNow = options.now ?? new Date()
   const data = await skill.execute({ tools: options.tools, userId: options.userId ?? 0, now: requestNow, targetDate: name === 'daily_schedule' ? resolvePlanDate(message, requestNow) : undefined, semesterStart: config.semester.start })
   let proposal = defaultProposal(data)
   let generation: PlanTrace['generation'] = 'fallback'

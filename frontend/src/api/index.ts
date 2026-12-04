@@ -97,26 +97,55 @@ export const assignmentAPI = {
     chaoxing_password?: string
   }) => api.post("/api/assignments/refresh", data),
   refreshLms: () => api.post("/api/assignments/lms/refresh"),
+  yuketangAvailability: () => api.get('/api/assignments/yuketang/availability'),
+  yuketangLogin: () => api.post('/api/assignments/yuketang/login'),
+  yuketangHistory: () => api.post('/api/assignments/yuketang/history'),
   clear: () => api.post("/api/assignments/clear"),
   delete: (id: number) => api.delete(`/api/assignments/${id}`),
 };
 
-// ---- Unified tasks ----
-export const taskAPI = {
-  list: (params?: { status?: string; source?: string; source_type?: string }) =>
-    api.get('/api/tasks', { params }),
-  create: (data: any) => api.post('/api/tasks', data),
-  update: (id: number, data: any) => api.put(`/api/tasks/${id}`, data),
-  complete: (id: number) => api.post(`/api/tasks/${id}/complete`),
-  delete: (id: number) => api.delete(`/api/tasks/${id}`),
+export const learningAPI = {
+  tasks: (params?: { status?: string; source?: string }) => api.get('/api/tasks', { params }),
+  createTask: (data: any) => api.post('/api/tasks', data),
+  deleteTask: (id: number) => api.delete(`/api/tasks/${id}`),
+  updateTask: (id: number, data: any) => data.status === 'completed'
+    ? api.post(`/api/tasks/${id}/complete`)
+    : api.put(`/api/tasks/${id}`, data),
+  previewPlan: (data: { task_ids?: number[]; days?: number; from?: string; replan_id?: number } = {}) => api.post('/api/plans/preview', data).then(async (response) => {
+    const taskResponse = await api.get('/api/tasks');
+    const tasks = taskResponse.data.items ?? [];
+    const infeasible = response.data.infeasible ?? [];
+    response.data.sessions = (response.data.sessions ?? []).map((session: any) => {
+      const task = tasks.find((item: any) => item.id === session.task_id);
+      return {
+        ...session,
+        task_title: task?.title ?? `任务 #${session.task_id}`,
+        duration_minutes: Math.round((new Date(session.end_at).getTime() - new Date(session.start_at).getTime()) / 60000),
+      };
+    });
+    response.data.warnings = infeasible.map((item: any) => item.reason || '部分任务暂时无法安排');
+    response.data.feasible = infeasible.length === 0;
+    return response;
+  }),
+  createPlan: (data: any) => api.post('/api/plans', data),
+  plans: () => api.get('/api/plans'),
+  plan: (id: number) => api.get(`/api/plans/${id}`),
+  confirmPlan: (id: number) => api.post(`/api/plans/${id}/confirm`),
+  cancelPlan: (id: number) => api.post(`/api/plans/${id}/cancel`),
+  replan: (id: number, data: any) => api.post(`/api/plans/${id}/replan`, data),
+  schedule: () => api.get('/api/learning/schedule'),
+  createEvent: (data: { title: string; start_at: string; end_at: string; is_fixed: boolean }) => api.post('/api/learning/schedule', data),
+  updateEvent: (id: number, data: { title: string; start_at: string; end_at: string; is_fixed: boolean }) => api.put(`/api/learning/schedule/${id}`, data),
+  deleteEvent: (id: number) => api.delete(`/api/learning/schedule/${id}`),
 };
 
-// ---- Study plans ----
-export const planAPI = {
-  preview: (data: any = {}) => api.post('/api/plans/preview', data),
-  create: (data: any) => api.post('/api/plans', data),
-  list: () => api.get('/api/plans'),
-  detail: (id: number) => api.get(`/api/plans/${id}`),
-  confirm: (id: number) => api.post(`/api/plans/${id}/confirm`),
-  cancel: (id: number) => api.post(`/api/plans/${id}/cancel`),
+export const resourceAPI = {
+  list: (params?: any) => api.get('/api/resources', { params }),
+  categories: () => api.get('/api/resources/categories'),
+  platformCourses: () => api.get('/api/resources/platform-courses'),
+  favorite: (id: number) => api.post(`/api/resources/${id}/favorite`),
+  downloadUrl: (id: number) => `${api.defaults.baseURL}/api/resources/${id}/download`,
+  delete: (id: number) => api.delete(`/api/resources/${id}`),
+  createCategory: (data: any) => api.post('/api/resources/categories', data),
+  upload: (data: FormData) => api.post('/api/resources', data),
 };

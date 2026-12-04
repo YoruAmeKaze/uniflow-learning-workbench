@@ -162,29 +162,11 @@ function display(time: string): string { return time.slice(5, 16).replace('T', '
 export function renderPlan(plan: SkillResult, proposal: PlanProposal, fallback: boolean): string {
   const lines = [`${plan.title}（北京时间）`, ...plan.warnings]
   if (fallback) lines.push('以下为基础排序计划。')
-  if (plan.scope !== 'deadline') {
-    if (plan.courses.length) {
-      lines.push('', '课程安排：')
-      lines.push(...plan.courses.map((course) => `${display(course.start)}–${course.end.slice(11, 16)} ${course.title}${course.location ? `（${course.location}）` : ''}`))
-    }
-    if (plan.upcomingAssignments.length) {
-      lines.push('', '临近截止作业：')
-      lines.push(...plan.upcomingAssignments.map((task) => `${task.title}${task.course ? `（${task.course}）` : ''}；${task.due ? `截止 ${display(task.due)}` : '未设置截止时间'}`))
-    }
+  if (plan.scope !== 'deadline' && plan.courses.length) {
+    lines.push(`课程：${plan.courses.map((course) => `${display(course.start)}–${course.end.slice(11, 16)} ${course.title}${course.location ? `（${course.location}）` : ''}`).join('；')}`)
   }
-  const assignments = plan.tasks.filter((task) => task.kind === '作业')
-  const todos = plan.tasks.filter((task) => task.kind === '待办')
-  const taskLine = (task: PlanTask) => `${task.title}${task.course ? `（${task.course}）` : ''}；${task.due ? `截止 ${display(task.due)}` : '未设置截止时间'}${task.overdue ? '；已逾期' : ''}${task.priority >= 4 ? '；高优先级' : ''}`
-  if (plan.scope === 'deadline') {
-    if (assignments.length) {
-      lines.push('', '临近截止作业：')
-      lines.push(...assignments.map(taskLine))
-    }
-  }
-  if (todos.length) {
-    lines.push('', '待办事项：')
-    lines.push(...todos.map(taskLine))
-  }
+  const later = plan.upcomingAssignments.filter(task => !plan.tasks.some(item => item.id === task.id))
+  if (later.length) lines.push(`近期作业：${later.map(task => `${task.title}${task.due ? `（截止 ${display(task.due)}）` : ''}`).join('；')}`)
   if (proposal.order.length) {
     lines.push('', '建议执行顺序：')
   }

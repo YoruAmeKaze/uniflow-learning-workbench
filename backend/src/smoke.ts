@@ -28,6 +28,10 @@ import { apply as courseRoutes } from './routes/course'
 import { apply as todoRoutes } from './routes/todo'
 import { apply as notificationRoutes } from './routes/notification'
 import { apply as assignmentRoutes } from './routes/assignment'
+import { apply as taskRoutes } from './routes/task'
+import { apply as planRoutes } from './routes/plan'
+import { apply as learningRoutes } from './routes/learning'
+import { apply as resourceRoutes } from './routes/resource'
 import { parseClassifyJson, type ChatOptions } from './services/agent'
 import { buildPlan, runPlanner } from './services/planner'
 
@@ -94,6 +98,10 @@ async function main() {
     ctx.plugin(todoRoutes),
     ctx.plugin(notificationRoutes),
     ctx.plugin(assignmentRoutes),
+    ctx.plugin(taskRoutes),
+    ctx.plugin(planRoutes),
+    ctx.plugin(learningRoutes),
+    ctx.plugin(resourceRoutes),
   ])
   console.log(`server listening at ${base}`)
 
@@ -281,6 +289,10 @@ async function main() {
   badForm.append('file', new File(['not an image'], 'photo.png', { type: 'image/png' }))
   const upBad = await upload(badForm, token)
   check('不支持的文件类型 → 415', upBad.status === 415, upBad.data)
+  const fakePdfForm = new FormData()
+  fakePdfForm.append('file', new File(['plain text pretending to be a PDF'], 'fake.pdf', { type: 'application/pdf' }))
+  const fakePdf = await upload(fakePdfForm, token)
+  check('伪造 PDF 文件头 → 415', fakePdf.status === 415, fakePdf.data)
 
   const noAuthForm = new FormData()
   noAuthForm.append('file', new File(['x'], 'a.txt', { type: 'text/plain' }))

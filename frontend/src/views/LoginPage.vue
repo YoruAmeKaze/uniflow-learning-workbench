@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import AppIcon from "../components/AppIcon.vue";
 import { authAPI } from "../api";
 
 const router = useRouter();
@@ -11,13 +10,6 @@ const username = ref("");
 const password = ref("");
 const loading = ref(false);
 const error = ref("");
-
-const features = [
-  { icon: "book" as const, text: "今日课表一眼掌握" },
-  { icon: "check" as const, text: "待办 DDL 不再错过" },
-  { icon: "bell" as const, text: "校园通知实时送达" },
-  { icon: "zap" as const, text: "AI 答疑即问即答" },
-];
 
 async function handleSubmit() {
   if (loading.value) return;
@@ -37,7 +29,6 @@ async function handleSubmit() {
     localStorage.setItem("token", res.data.access_token);
     router.push("/");
   } catch (err: any) {
-    // 具体、可操作的错误提示（替代 alert）
     error.value = err.response?.data?.message
       || err.response?.data?.detail
       || "网络开小差了，请稍后再试";
@@ -48,252 +39,220 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="login-page">
-    <div class="login-shell">
-      <!-- 品牌区（桌面端分栏显示） -->
-      <aside class="brand-panel">
-        <div class="brand-head">
-          <span class="brand-mark-lg" aria-hidden="true"><AppIcon name="graduation" :size="24" /></span>
-          <span class="brand-name">UniFlow</span>
-        </div>
-        <h1>校园事务，<br />交给 AI 去执行。</h1>
-        <p class="brand-desc">不是聊天机器人，而是能帮你完成课表、待办、通知等校园事务的执行型 Agent。</p>
-        <ul class="feature-list">
-          <li v-for="f in features" :key="f.text">
-            <span class="f-icon"><AppIcon :name="f.icon" :size="15" /></span>
-            {{ f.text }}
-          </li>
-        </ul>
-      </aside>
+  <main class="login-page">
+    <header class="hero">
+      <div class="hero-mark" aria-hidden="true">U</div>
+      <h1 class="hero-name">UniFlow 智能学习平台</h1>
+      <p class="hero-sub">UNIFLOW LEARNING WORKBENCH</p>
+    </header>
 
-      <!-- 登录表单区 -->
-      <div class="login-card">
-        <!-- 移动端品牌头 -->
-        <div class="card-brand">
-          <span class="brand-mark" aria-hidden="true"><AppIcon name="graduation" :size="28" /></span>
-          <h1>UniFlow</h1>
-          <p class="subtitle">校园执行型 AI Agent</p>
-        </div>
-        <!-- 桌面端标题 -->
-        <div class="card-title-block">
-          <h2>{{ isRegister ? "创建账号" : "欢迎回来" }}</h2>
-          <p>{{ isRegister ? "注册后即可管理你的校园事务" : "登录后管理你的校园事务" }}</p>
-        </div>
-
-        <form @submit.prevent="handleSubmit" novalidate>
-          <label class="field">
-            <span class="field-label">学号</span>
-            <input v-model="studentId" placeholder="请输入学号" autocomplete="username" required />
-          </label>
-          <label v-if="isRegister" class="field">
-            <span class="field-label">姓名</span>
-            <input v-model="username" placeholder="请输入姓名" autocomplete="name" required />
-          </label>
-          <label class="field">
-            <span class="field-label">密码</span>
-            <input v-model="password" type="password" placeholder="请输入密码" :autocomplete="isRegister ? 'new-password' : 'current-password'" required />
-          </label>
-
-          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-
-          <button type="submit" class="btn btn-primary btn-lg submit-btn" :disabled="loading">
-            {{ loading ? (isRegister ? "注册中…" : "登录中…") : (isRegister ? "注册" : "登录") }}
-          </button>
-        </form>
-
-        <p class="switch">
-          {{ isRegister ? "已有账号？" : "还没有账号？" }}
-          <button type="button" class="switch-link" @click="isRegister = !isRegister; error = ''">
-            {{ isRegister ? "去登录" : "去注册" }}
-          </button>
-        </p>
+    <section class="login-card" aria-labelledby="login-heading">
+      <div class="card-heading">
+        <h2 id="login-heading">{{ isRegister ? "注册账号" : "账号登录" }}</h2>
       </div>
-    </div>
-  </div>
+      <p class="mobile-intro">{{ isRegister ? "创建账号，开启校园学习生活" : "用学号和密码登录" }}</p>
+
+      <form @submit.prevent="handleSubmit" :aria-busy="loading">
+        <label class="field">
+          <span class="field-label">学号</span>
+          <input v-model="studentId" placeholder="请输入学号" autocomplete="username" required :disabled="loading" />
+        </label>
+        <label v-if="isRegister" class="field">
+          <span class="field-label">姓名</span>
+          <input v-model="username" placeholder="请输入姓名" autocomplete="name" required :disabled="loading" />
+        </label>
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input v-model="password" type="password" placeholder="请输入密码" :autocomplete="isRegister ? 'new-password' : 'current-password'" required :disabled="loading" />
+        </label>
+
+        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+
+        <button type="submit" class="submit-btn" :disabled="loading">
+          <span v-if="loading" class="loading-spinner" aria-hidden="true"></span>
+          {{ loading ? (isRegister ? "注册中…" : "登录中…") : (isRegister ? "注册" : "登录") }}
+        </button>
+      </form>
+
+      <p class="card-note">登录后即可使用学习工作台，管理你的校园事务</p>
+      <p class="switch">
+        {{ isRegister ? "已有账号？" : "还没有账号？" }}
+        <button type="button" class="switch-link" :disabled="loading" @click="isRegister = !isRegister; error = ''">
+          {{ isRegister ? "去登录" : "去注册" }}
+        </button>
+      </p>
+    </section>
+
+    <footer class="stage-foot">
+      <p>UniFlow<span class="separator">·</span>智能学习工作台</p>
+      <p>本系统仅用于校内教学，请勿在公共设备上保持登录</p>
+    </footer>
+  </main>
 </template>
 
 <style scoped>
 .login-page {
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  box-sizing: border-box;
   min-height: 100vh;
-  padding: var(--space-4);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 26px;
   background:
-    radial-gradient(120% 80% at 50% 0%, var(--brand-soft) 0%, transparent 60%),
-    var(--bg);
+    radial-gradient(900px 560px at 16% 6%, rgba(0, 137, 115, .38), transparent 60%),
+    radial-gradient(760px 520px at 88% 96%, rgba(0, 65, 58, .72), transparent 58%),
+    radial-gradient(rgba(255, 255, 255, .055) 1px, transparent 1px),
+    linear-gradient(160deg, #0b2c26 0%, #00443b 52%, #062a24 100%);
+  background-size: auto, auto, 24px 24px, auto;
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: #191c1e;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
-.login-shell { width: 100%; max-width: 380px; }
-
-/* ===== 登录卡片（移动端默认） ===== */
+.login-page *, .login-page *::before, .login-page *::after { box-sizing: border-box; }
+.hero { text-align: center; margin-bottom: 26px; }
+.hero-mark {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 13px;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+  display: grid;
+  place-items: center;
+  font-size: 21px;
+  font-weight: 500;
+  color: #005043;
+}
+.hero-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  color: #fff;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .38);
+}
+.hero-sub {
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  letter-spacing: 2.6px;
+  color: rgba(255, 255, 255, .6);
+}
 .login-card {
-  background: var(--surface);
-  padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-pop);
-  border: 1px solid var(--border);
-  width: 100%;
-  text-align: center;
+  width: 430px;
+  max-width: 100%;
+  padding: 26px 34px 22px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 20px 50px -14px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .16);
 }
-.brand-mark {
-  width: 56px;
-  height: 56px;
-  margin: 0 auto var(--space-3);
+.card-heading { border-bottom: 1px solid #e2e8e7; margin-bottom: 22px; }
+.card-heading h2 {
+  position: relative;
+  display: inline-block;
+  margin: 0;
+  padding: 0 1px 12px;
+  color: #006d5b;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.card-heading h2::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: #006d5b;
+  border-radius: 2px 2px 0 0;
+}
+.mobile-intro { display: none; }
+form { display: flex; flex-direction: column; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px; }
+.field-label { font-size: 12px; color: #424750; }
+input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dcdcdc;
+  border-radius: 6px;
+  background: #fff;
+  color: #191c1e;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color .16s, box-shadow .16s;
+}
+input::placeholder { color: #a5ada8; }
+input:hover { border-color: #7ac6b5; }
+input:focus { border-color: #006d5b; box-shadow: 0 0 0 2px #d3ece6; outline: none; }
+input:disabled { background: #f7f9f8; color: #6b7570; }
+.submit-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--brand-soft);
-  color: var(--brand);
-  border-radius: var(--radius-lg);
-}
-.card-brand h1 {
-  margin: 0 0 var(--space-1);
-  font-size: 24px;
-  letter-spacing: -0.02em;
-  font-weight: 700;
-}
-.subtitle {
-  color: var(--text-secondary);
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 5px;
+  border: 1px solid #006d5b;
+  border-radius: 6px;
+  background: #006d5b;
+  color: #fff;
+  font: inherit;
   font-size: 14px;
-  margin-bottom: var(--space-5);
-}
-.card-title-block { display: none; }
-form { display: flex; flex-direction: column; gap: var(--space-3); text-align: left; }
-.field { display: flex; flex-direction: column; gap: var(--space-1); }
-.field-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
-input {
-  padding: 10px var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 15px;
-  font-family: inherit;
-  background: var(--surface);
-  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
-}
-input:focus {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px var(--brand-soft);
-  outline: none;
-}
-.form-error {
-  color: var(--danger);
-  font-size: 13px;
-  background: var(--danger-soft);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-}
-.submit-btn { display: block; width: 100%; margin-top: var(--space-2); }
-.switch {
-  margin-top: var(--space-4);
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-.switch-link {
-  background: none;
-  border: none;
-  color: var(--brand);
-  font-size: 14px;
-  font-family: inherit;
   cursor: pointer;
-  padding: 0;
+  transition: background .16s, border-color .16s;
 }
+.submit-btn:hover { background: #005043; border-color: #005043; }
+.submit-btn:active { background: #00413a; }
+.submit-btn:disabled { cursor: wait; background: #7ac6b5; border-color: #7ac6b5; }
+button:focus-visible { outline: 2px solid #008973; outline-offset: 3px; }
+.form-error {
+  margin: 0 0 15px;
+  padding: 10px 12px;
+  border: 1px solid #f3cfcc;
+  border-left: 3px solid #ba1a1a;
+  border-radius: 6px;
+  background: #fbedec;
+  color: #ba1a1a;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.card-note { margin: 14px 0 0; font-size: 11px; line-height: 1.7; color: #6b7570; text-align: center; }
+.switch { margin: 16px 0 0; padding-top: 14px; border-top: 1px dashed #e2e8e7; text-align: center; color: #6b7570; font-size: 12px; }
+.switch-link { padding: 2px; border: 0; background: transparent; color: #006d5b; font: inherit; cursor: pointer; }
 .switch-link:hover { text-decoration: underline; }
-
-/* ===== 品牌区（仅桌面端） ===== */
-.brand-panel { display: none; }
-
-/* ===== 桌面端分栏 ===== */
-@media (min-width: 1024px) {
-  .login-page { padding: var(--space-6); }
-  .login-shell {
-    display: grid;
-    grid-template-columns: 1.05fr 1fr;
-    max-width: 940px;
-    min-height: 560px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-pop);
-    overflow: hidden;
-  }
-  .brand-panel {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: var(--space-4);
-    padding: var(--space-6) var(--space-6);
-    background: linear-gradient(165deg, var(--brand-soft) 0%, var(--bg) 55%, var(--surface) 100%);
-    border-right: 1px solid var(--border);
-  }
-  .brand-head { display: flex; align-items: center; gap: 10px; }
-  .brand-mark-lg {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--brand);
-    color: white;
-    box-shadow: 0 4px 12px oklch(0.55 0.13 262 / 0.25);
-  }
-  .brand-name { font-size: 18px; font-weight: 750; letter-spacing: -0.02em; }
-  .brand-panel h1 {
-    margin: var(--space-2) 0 0;
-    font-size: 32px;
-    line-height: 1.2;
-    letter-spacing: -0.025em;
-    font-weight: 800;
-  }
-  .brand-desc {
-    color: var(--text-secondary);
-    font-size: 14px;
-    line-height: 1.7;
-    margin: 0;
-    max-width: 34ch;
-  }
-  .feature-list {
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    margin: var(--space-2) 0 0;
-    padding: 0;
-  }
-  .feature-list li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    color: var(--text);
-  }
-  .f-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--brand);
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    box-shadow: var(--shadow-card);
-  }
-
-  /* 卡片：去边框，垂直居中 */
-  .login-card {
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    max-width: 100%;
-  }
-  .card-brand { display: none; }
-  .card-title-block { display: block; margin-bottom: var(--space-5); }
-  .card-title-block h2 { margin: 0 0 var(--space-1); font-size: 24px; font-weight: 750; letter-spacing: -0.02em; }
-  .card-title-block p { margin: 0; color: var(--text-secondary); font-size: 14px; }
-  .submit-btn { margin-top: var(--space-3); }
-  .switch { margin-top: var(--space-5); }
+.switch-link:disabled { opacity: .5; cursor: wait; }
+.stage-foot { margin-top: 22px; text-align: center; font-size: 11.5px; color: rgba(255, 255, 255, .7); line-height: 1.9; text-shadow: 0 1px 4px rgba(0, 0, 0, .55); }
+.stage-foot p { margin: 0; }
+.separator { opacity: .45; margin: 0 7px; }
+.loading-spinner { width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 768px) {
+  .card-heading { border: 0; margin-bottom: 0; }
+  .card-heading h2 { padding: 0; color: #191c1e; font-size: 17px; }
+  .card-heading h2::after { display: none; }
+  .mobile-intro { display: block; margin: 6px 0 18px; color: #6b7570; font-size: 12.5px; }
+  input { font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .login-card { padding-right: 24px; padding-left: 24px; }
+  .hero-name { font-size: 20px; }
+  .hero-sub { letter-spacing: 1.8px; }
+}
+@media (max-height: 780px) {
+  .login-page { padding-top: 24px; padding-bottom: 16px; }
+  .hero { margin-bottom: 18px; }
+  .hero-mark { width: 38px; height: 38px; margin-bottom: 10px; font-size: 17px; border-radius: 11px; }
+  .hero-name { font-size: 19px; }
+  .stage-foot { margin-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  input, .submit-btn { transition: none; }
+  .loading-spinner { animation: none; }
 }
 </style>

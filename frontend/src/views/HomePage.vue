@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
 import AppIcon from "../components/AppIcon.vue";
-import { courseAPI, notificationAPI, taskAPI, planAPI } from "../api";
+import { courseAPI, todoAPI, notificationAPI } from "../api";
 import { weekdayName, todayWeekday, dueStatus } from "../utils/format";
 
 const courses = ref<any[]>([]);
 const todos = ref<any[]>([]);
-const sessions = ref<any[]>([]);
 const unreadCount = ref(0);
 const loading = ref(true);
 
@@ -36,7 +35,7 @@ const stats = computed(() => [
   {
     key: "todos",
     icon: "check" as const,
-    label: "待完成任务",
+    label: "近期待办",
     value: todos.value.length,
     unit: "个",
     tint: "var(--warning-soft)",
@@ -56,23 +55,20 @@ const stats = computed(() => [
 const quickLinks = [
   { to: "/chat", name: "AI 问答", desc: "提问即解答", icon: "zap" as const, tint: "var(--brand-soft)", color: "var(--brand)" },
   { to: "/courses", name: "本周课表", desc: "查看整周课程", icon: "book" as const, tint: "var(--warning-soft)", color: "var(--warning)" },
-  { to: "/tasks", name: "全部任务", desc: "统一管理学习事项", icon: "check" as const, tint: "var(--success-soft)", color: "var(--success)" },
-  { to: "/plans", name: "AI 学习规划", desc: "生成可执行安排", icon: "zap" as const, tint: "var(--brand-soft)", color: "var(--brand)" },
+  { to: "/todos", name: "待办事项", desc: "别错过 DDL", icon: "check" as const, tint: "var(--success-soft)", color: "var(--success)" },
   { to: "/assignments", name: "作业", desc: "课程作业列表", icon: "book-open" as const, tint: "var(--danger-soft)", color: "var(--danger)" },
   { to: "/notifications", name: "校园通知", desc: "最新消息", icon: "bell" as const, tint: "var(--surface-2)", color: "var(--text-secondary)" },
 ];
 
 onMounted(async () => {
   try {
-    const [c, t, n, p] = await Promise.all([
+    const [c, t, n] = await Promise.all([
       courseAPI.today(),
-      taskAPI.list({ status: "pending" }),
+      todoAPI.upcoming(7),
       notificationAPI.list({ page: 1 }),
-      planAPI.list(),
     ]);
     courses.value = c.data.items;
     todos.value = t.data.items;
-    sessions.value = p.data.items;
     unreadCount.value = n.data.items.filter((x: any) => !x.is_read).length;
   } catch {
     /* 数据加载失败时静默降级：仅展示问候 */
